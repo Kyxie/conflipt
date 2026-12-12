@@ -9,7 +9,11 @@ export function isActive(change: Change | null) {
   )
 }
 
-export function addressLink(address: string | undefined, currentURL: string) {
+export function addressLink(
+  address: string | undefined,
+  currentURL: string,
+  tab: 'network' | 'jobs' = 'network',
+) {
   const ip = address?.split('/')[0]
   if (
     !ip ||
@@ -22,7 +26,7 @@ export function addressLink(address: string | undefined, currentURL: string) {
   if (target.hostname === ip) return null
   target.hostname = ip
   target.pathname = '/'
-  target.search = '?tab=network'
-  target.hash = ''
+  target.search = tab === 'network' ? '?tab=network' : ''
+  target.hash = tab === 'jobs' ? '#jobs' : ''
   return target.toString()
 }

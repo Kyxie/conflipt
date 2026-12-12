@@ -15,7 +15,7 @@ import (
 func TestPasswordSessionAndDeviceDiscovery(t *testing.T) {
 	driver := &mockNetwork{active: netip.MustParsePrefix("192.0.2.10/24")}
 	manager := &changeManager{driver: driver, window: time.Minute, stop: context.Background()}
-	handler := api(manager, "wlan0", newAdminAuth("123456", ""), &deviceDiscovery{network: driver, mock: true})
+	handler := api(manager, "wlan0", newAdminAuth("123456", ""), &deviceDiscovery{network: driver, mock: true}, &jobManager{})
 	request := func(method, path, body string, cookie *http.Cookie, origin string, expected int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))

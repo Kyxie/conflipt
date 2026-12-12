@@ -4,13 +4,22 @@ services:
   app:
     image: ghcr.io/kyxie/conflipt:latest
     network_mode: host
+    pid: service:job-network
+    depends_on:
+      job-network:
+        condition: service_started
+        restart: true
     environment:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
       WIFI_INTERFACE: ${WIFI_INTERFACE:-wlan0}
       NETPLAN_WIFI_ID: ${NETPLAN_WIFI_ID:-}
+      JOBS_HOME_ADDRESS: ${JOBS_HOME_ADDRESS:-192.168.5.66/24}
+      JOBS_TIMEZONE: ${JOBS_TIMEZONE:-America/Toronto}
       DBUS_SYSTEM_BUS_ADDRESS: unix:path=/run/dbus/system_bus_socket
     volumes:
+      - job_state:/var/lib/conflipt
+      - job_network:/run/conflipt-jobs:ro
       - type: bind
         source: ${SYSTEM_BUS_SOCKET:-/run/dbus/system_bus_socket}
         target: /run/dbus/system_bus_socket
@@ -20,6 +29,7 @@ services:
     cap_drop:
       - ALL
     cap_add:
+      - NET_ADMIN
       - NET_RAW
     security_opt:
       - no-new-privileges:true
@@ -27,3 +37,26 @@ services:
     restart: unless-stopped
     mem_limit: 96m
     stop_grace_period: 3m
+
+  job-network:
+    image: ghcr.io/kyxie/conflipt:latest
+    command: [job-network]
+    network_mode: none
+    volumes:
+      - job_network:/run/conflipt-jobs
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+    security_opt:
+      - no-new-privileges:true
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
+      net.ipv6.conf.default.disable_ipv6: "1"
+    read_only: true
+    restart: unless-stopped
+    mem_limit: 32m
+
+volumes:
+  job_state:
+  job_network:

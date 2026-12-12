@@ -73,7 +73,7 @@ func TestNetworkChangeAPI(t *testing.T) {
 		initial := netip.MustParsePrefix("192.0.2.10/24")
 		driver := &mockNetwork{active: initial}
 		manager := &changeManager{driver: driver, window: 10 * time.Second, stop: stop}
-		handler := api(manager, "wlan0", newAdminAuth("test-password", "test-token"), &deviceDiscovery{network: driver, mock: true})
+		handler := api(manager, "wlan0", newAdminAuth("test-password", "test-token"), &deviceDiscovery{network: driver, mock: true}, &jobManager{})
 		request := func(method, path, body string, authorized bool, want int) *httptest.ResponseRecorder {
 			t.Helper()
 			r := httptest.NewRequest(method, path, strings.NewReader(body))

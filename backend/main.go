@@ -15,10 +15,15 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 	"unicode/utf8"
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "job-network" {
+		serveJobNetwork()
+		return
+	}
 	interfaceName := envOr("WIFI_INTERFACE", "wlan0")
 	wifiID := envOr("NETPLAN_WIFI_ID", interfaceName)
 	identifier := regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.:-]*$`)
@@ -35,13 +40,25 @@ func main() {
 		log.Fatal("ADMIN_PASSWORD must contain at least six characters")
 	}
 
+	home, err := netip.ParsePrefix(envOr("JOBS_HOME_ADDRESS", "192.168.5.66/24"))
+	if err != nil || (ipv4Settings{Mode: "static", Address: home}).validate() != nil {
+		log.Fatal("JOBS_HOME_ADDRESS must be a usable IPv4 address with a CIDR prefix")
+	}
+	location, err := time.LoadLocation(envOr("JOBS_TIMEZONE", "America/Toronto"))
+	if err != nil {
+		log.Fatal("JOBS_TIMEZONE must be a valid time zone")
+	}
+
 	var driver networkDriver
+	var jobDriver jobNetwork
 	backend := envOr("NETWORK_BACKEND", "netplan")
 	switch backend {
 	case "netplan":
 		driver = netplanNetwork{interfaceName: interfaceName, wifiID: wifiID}
+		jobDriver = newIPvlanJobs(interfaceName)
 	case "mock":
-		driver = &mockNetwork{active: netip.MustParsePrefix("192.0.2.10/24")}
+		driver = &mockNetwork{active: home}
+		jobDriver = &mockJobNetwork{}
 	default:
 		log.Fatal("NETWORK_BACKEND must be netplan or mock")
 	}
@@ -49,10 +66,19 @@ func main() {
 	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	manager := &changeManager{driver: driver, window: 90 * time.Second, stop: stop}
+	jobs, err := openJobs(stop, jobDriver, envOr("JOBS_FILE", "/var/lib/conflipt/jobs.json"), home, location)
+	if err != nil {
+		log.Fatal("could not load jobs: ", err)
+	}
+	jobsDone := make(chan struct{})
+	go func() {
+		defer close(jobsDone)
+		jobs.run()
+	}()
 	discovery := &deviceDiscovery{interfaceName: interfaceName, network: driver, mock: backend == "mock"}
 	server := &http.Server{
 		Addr:              ":3000",
-		Handler:           api(manager, interfaceName, newAdminAuth(password, token), discovery),
+		Handler:           api(manager, interfaceName, newAdminAuth(password, token), discovery, jobs),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      35 * time.Second,
@@ -72,9 +98,10 @@ func main() {
 		_ = server.Close()
 	}
 	manager.work.Wait()
+	<-jobsDone
 }
 
-func api(manager *changeManager, interfaceName string, auth *adminAuth, discovery *deviceDiscovery) http.Handler {
+func api(manager *changeManager, interfaceName string, auth *adminAuth, discovery *deviceDiscovery, jobs *jobManager) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
@@ -84,6 +111,7 @@ func api(manager *changeManager, interfaceName string, auth *adminAuth, discover
 	mux.HandleFunc("GET /api/session", auth.protect(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	jobs.register(mux, auth)
 	mux.HandleFunc("POST /api/devices/scan", auth.protect(func(w http.ResponseWriter, r *http.Request) {
 		result, err := discovery.scan(r.Context())
 		switch {

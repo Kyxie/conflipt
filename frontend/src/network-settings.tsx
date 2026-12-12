@@ -103,7 +103,7 @@ export function NetworkSettings({
       : null
 
   return (
-    <section aria-label="IP settings" className="min-w-0 space-y-3">
+    <section aria-label="Host IP settings" className="min-w-0 space-y-3">
       <ErrorMessage message={error} />
       {offline && (
         <p role="status" className="px-3 text-sm text-muted-foreground">
@@ -112,7 +112,7 @@ export function NetworkSettings({
       )}
       <Card className="shadow-sm">
         <CardHeader>
-          <CardTitle>IP settings</CardTitle>
+          <CardTitle>Host IP settings</CardTitle>
           <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
             {network?.interface && <span>{network.interface}</span>}
             <span className="font-mono">

@@ -14,6 +14,8 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
       NETWORK_BACKEND: mock
+      JOBS_HOME_ADDRESS: ${JOBS_HOME_ADDRESS:-192.168.5.66/24}
+      JOBS_TIMEZONE: ${JOBS_TIMEZONE:-America/Toronto}
     ports:
       - "127.0.0.1:${DEV_PORT:-3001}:3000"
     healthcheck:
@@ -26,6 +28,7 @@ services:
       - ./backend:/src:ro
       - go_modules:/go/pkg/mod
       - go_build:/root/.cache/go-build
+      - job_state:/var/lib/conflipt
     develop:
       watch:
         - action: restart
@@ -34,3 +37,4 @@ services:
 volumes:
   go_modules:
   go_build:
+  job_state:

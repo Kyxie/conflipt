@@ -27,7 +27,7 @@ RUN case "$TARGETARCH" in \
       arm64) apk_arch=aarch64 ;; \
       *) exit 1 ;; \
     esac && \
-    apk --root /target --arch "$apk_arch" --no-scripts --no-cache add arp-scan
+    apk --root /target --arch "$apk_arch" --no-scripts --no-cache add arp-scan iproute2-minimal
 
 FROM scratch
 COPY --from=runtime-packages /target/ /

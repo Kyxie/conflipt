@@ -40,6 +40,24 @@ export type Network = {
   change: Change | null
 }
 
+export type JobInput = {
+  address: string
+  start: string
+  end: string
+  enabled: boolean
+}
+
+export type Job = JobInput & { id: string }
+
+export type JobsStatus = {
+  jobs: Job[]
+  home: string
+  timezone: string
+  activeJobId?: string
+  run?: { applied: string }
+  error?: string
+}
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,

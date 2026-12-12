@@ -1,6 +1,6 @@
 # Conflipt
 
-Conflipt is a mobile-friendly React console for discovering devices on an Armbian host's Wi-Fi network and changing the host's IPv4 configuration. Go embeds the frontend and serves it on port 3000 with Docker host networking.
+Conflipt is a mobile-friendly React console for scheduling container IPv4 addresses, discovering devices on an Armbian host's Wi-Fi network, and managing the host's IPv4 configuration. Go embeds the frontend and serves it on port 3000 with Docker host networking.
 
 ## Develop
 
@@ -10,15 +10,23 @@ Use the Node version in `.nvmrc` and run `pnpm --dir frontend install --frozen-l
 
 1. Connect the board to Wi-Fi and identify the interface with `ip -br addr`. This release requires an existing Netplan `wifis` definition for the connection. It uses the host Netplan system service and the config under `/etc/netplan`.
 2. Check Netplan D-Bus availability from the host with `sudo busctl call io.netplan.Netplan /io/netplan/Netplan io.netplan.Netplan Info`. Set `WIFI_INTERFACE` in `.env`. If the Netplan Wi-Fi definition has a different ID, set `NETPLAN_WIFI_ID` to the ID that manages the selected interface.
-3. Set `ADMIN_PASSWORD` in `.env`. Run `just prod-build` and `just prod-run` from the checkout. Open `http://<wifi-ip>:3000` from the phone. For a published image, use `docker compose pull && docker compose up -d`. GHCR packages are private on first publish. Use a package read token or make the package public for an anonymous pull.
+3. Set `ADMIN_PASSWORD` and the home address in `.env` as described below. Run `just prod-build` and `just prod-run` from the checkout. Open the home IP on port 3000. For a published image, use `docker compose pull && docker compose up -d`. GHCR packages are private on first publish. Use a package read token or make the package public for an anonymous pull.
 
 The release workflow uses the lowercase GitHub repository slug as the GHCR image path. The Compose image is `ghcr.io/kyxie/conflipt:latest`.
 
-The container connects to the host system bus as root and receives `NET_RAW` for ARP discovery. The console exposes privileged network controls over plain HTTP. Keep port 3000 on a trusted management network and keep credentials in `.env`.
+The console container connects to the host system bus as root and receives `NET_RAW` for ARP discovery and `NET_ADMIN` to create an IPvlan interface for the isolated `job-network` container. Jobs require IPvlan support in the Armbian kernel. The console exposes privileged network controls over plain HTTP. Keep port 3000 on a trusted management network and keep credentials in `.env`.
 
 Device discovery uses `arp-scan` on the connected IPv4 subnets of `WIFI_INTERFACE`, up to 4096 addresses in total. The list shows responding devices by IP and MAC, with the manufacturer when its prefix is known. Wi-Fi client isolation and devices outside the local broadcast domain affect visibility.
 
-Keep a local console available for the first real-device trial. Use a static address outside the DHCP pool or reserve it in the router to avoid collisions. The first release operates on the selected Netplan Wi-Fi definition and its IPv4 addresses, default gateway, and DNS servers. The existing access point configuration, IPv6 settings, and non-default routes are preserved.
+Keep a local console available for the first real-device trial. Use a static address outside the DHCP pool or reserve it in the router to avoid collisions. Settings operates on the selected Netplan Wi-Fi definition and its IPv4 addresses, default gateway, and DNS servers. The existing access point configuration, IPv6 settings, and non-default routes are preserved.
+
+## Schedule a container IP address
+
+Jobs opens by default after sign-in. Enter a container IPv4 address and daily start and end times. A job from `04:00` to `07:00` gives the `job-network` container that address at 04:00 and releases it at 07:00. The management console stays on the host's Wi-Fi address. Use Settings for manual changes to the host's IPv4 configuration. A window with an earlier end time runs across midnight. Enabled jobs must use separate windows.
+
+The home IP defaults to `192.168.5.66/24` and the schedule uses `America/Toronto`. Set `JOBS_HOME_ADDRESS` to match the host address and subnet, and set `JOBS_TIMEZONE` for a different time zone. Enter an address available for your use on the Wi-Fi subnet. Jobs probe for address conflicts before assigning an IP. A static IPvlan address carries no DHCP lease, so the DHCP server can still allocate that address if it is in its pool.
+
+Schedules are stored in a Docker volume. The app checks the current window on startup. Pausing or deleting a running job releases its address immediately. The Linux kernel expires the address at the end of the job window even if the scheduler has stopped.
 
 ## API
 
@@ -29,23 +37,27 @@ The console signs in with `POST /api/login` and receives an HttpOnly session coo
 | `POST /api/login` | Open a browser session with `{"password":"…"}`. |
 | `POST /api/logout` | Revoke the browser session. |
 | `GET /api/session` | Return 204 with valid authentication. |
+| `GET /api/jobs` | List daily schedules, the home address, the time zone, and run status. |
+| `POST /api/jobs` | Create a daily schedule and return the updated list with status 201. |
+| `PUT /api/jobs/{id}` | Replace a schedule and return the updated list. |
+| `DELETE /api/jobs/{id}` | Delete a schedule and return the updated list. |
 | `POST /api/devices/scan` | Run local device discovery and return devices, subnets, and scan time. |
-| `GET /api/network` | Report the Wi-Fi interface, current IPv4 addresses in CIDR notation, and latest change. |
+| `GET /api/network` | Report the Wi-Fi interface, current IPv4 addresses, and latest host change. |
 | `POST /api/changes` | Accept a JSON request for an IPv4 trial and return its ID with status 202. |
 | `POST /api/changes/{id}/confirm` | Accept confirmation of an active trial. |
 | `DELETE /api/changes/{id}` | Request rollback of an active trial. |
+
+A job request uses `{"address":"192.168.5.80","start":"04:00","end":"07:00","enabled":true}`.
 
 A static request may include an IPv4 gateway and up to four IPv4 DNS servers.
 
 ```json
 {
   "mode": "static",
-  "address": "192.168.1.30/24",
-  "gateway": "192.168.1.1",
-  "dns": ["192.168.1.1"]
+  "address": "192.168.5.66/24",
+  "gateway": "192.168.5.1",
+  "dns": ["192.168.5.1"]
 }
 ```
 
-Use `{"mode":"dhcp"}` for DHCP. The new address may appear in the router's lease list.
-
-After submitting, reconnect to `http://<new-ip>:3000` and sign in again. Once the trial is `awaiting_confirmation`, confirm the configuration before the deadline. The application allows up to 90 seconds for preparation and confirmation. The host has a separate 120-second Netplan rollback timer if the container exits during the trial. On rollback, reconnect at the previous address. Use the local console to verify and restore the configuration if Netplan reports a rollback failure.
+Use `{"mode":"dhcp"}` for DHCP. After submitting a manual trial, reconnect at the new host IP and sign in again. Once the trial is `awaiting_confirmation`, confirm it before the deadline. The application allows up to 90 seconds for preparation and confirmation. The host has a separate 120-second Netplan rollback timer if the container exits during the trial. Use the local console to verify and restore the configuration if Netplan reports a rollback failure.

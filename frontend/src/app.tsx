@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { FormEvent } from 'react'
 import {
   ArrowLeft,
+  CalendarClock,
   ChevronRight,
   LoaderCircle,
   LockKeyhole,
@@ -17,18 +18,21 @@ import { Label } from '@/components/ui/label'
 import { api, ApiError, isUnauthorized } from '@/lib/api'
 import { Devices } from './devices'
 import { ErrorMessage, errorMessage } from './feedback'
+import { Jobs } from './jobs'
 import { NetworkSettings } from './network-settings'
 
-type Page = 'devices' | 'settings' | 'ip'
+type Page = 'jobs' | 'devices' | 'settings' | 'ip'
 
 const desktopMediaQuery = '(min-width: 64rem)'
 const navigationItem =
-  'flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground aria-[current=page]:text-primary focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px]'
+  'flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground aria-[current=page]:text-primary focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px] lg:min-h-10 lg:flex-row lg:gap-2 lg:rounded-lg lg:px-4 lg:text-sm lg:hover:bg-muted lg:aria-[current=page]:bg-secondary'
 const settingsRow =
   'flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
 
 function currentPage(): Page {
   switch (location.hash) {
+    case '#jobs':
+      return 'jobs'
     case '#settings':
       return 'settings'
     case '#settings/ip':
@@ -38,7 +42,7 @@ function currentPage(): Page {
     default:
       return new URLSearchParams(location.search).get('tab') === 'network'
         ? 'ip'
-        : 'devices'
+        : 'jobs'
   }
 }
 
@@ -61,8 +65,7 @@ export function App() {
   const heading = useRef<HTMLHeadingElement>(null)
   const [lockPending, setLockPending] = useState(false)
   const [lockError, setLockError] = useState('')
-  const devicesVisible = desktop || page === 'devices'
-  const settingsVisible = desktop || page !== 'devices'
+  const settingsVisible = page === 'settings' || page === 'ip'
 
   useEffect(() => {
     const request = new AbortController()
@@ -90,6 +93,8 @@ export function App() {
     setLockError('')
     try {
       await api('/logout', { method: 'POST' })
+      history.replaceState(null, '', '/#jobs')
+      setPage('jobs')
       setSession('signed-out')
     } catch (error) {
       if (isUnauthorized(error)) setSession('signed-out')
@@ -116,16 +121,46 @@ export function App() {
 
   return (
     <main className="mx-auto max-w-6xl px-3 pt-6 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:px-8 sm:pt-12 lg:pb-12">
+      <nav
+        aria-label="Main navigation"
+        className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-3 border-t bg-card pb-[env(safe-area-inset-bottom)] lg:static lg:mb-8 lg:flex lg:w-fit lg:gap-1 lg:rounded-xl lg:border lg:p-1"
+      >
+        <a
+          href="#jobs"
+          aria-current={page === 'jobs' ? 'page' : undefined}
+          className={navigationItem}
+        >
+          <CalendarClock className="size-5 lg:size-4" aria-hidden="true" />
+          Jobs
+        </a>
+        <a
+          href="#devices"
+          aria-current={page === 'devices' ? 'page' : undefined}
+          className={navigationItem}
+        >
+          <Network className="size-5 lg:size-4" aria-hidden="true" />
+          Devices
+        </a>
+        <a
+          href="#settings"
+          aria-current={settingsVisible ? 'page' : undefined}
+          className={navigationItem}
+        >
+          <SettingsIcon className="size-5 lg:size-4" aria-hidden="true" />
+          Settings
+        </a>
+      </nav>
       <h1
         ref={heading}
         tabIndex={-1}
         className="mb-5 text-2xl font-semibold tracking-tight outline-none sm:mb-8 sm:text-4xl"
       >
-        {devicesVisible ? 'Devices' : 'Settings'}
+        {page === 'jobs' ? 'Jobs' : page === 'devices' ? 'Devices' : 'Settings'}
       </h1>
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)] lg:gap-5">
+      <div>
+        {page === 'jobs' && <Jobs onUnauthorized={setSession} />}
         {settingsVisible && (
-          <aside aria-label="Settings" className="min-w-0 space-y-3">
+          <div className="min-w-0 max-w-lg space-y-3">
             {page === 'ip' ? (
               <>
                 <a
@@ -186,31 +221,10 @@ export function App() {
                 </Card>
               </>
             )}
-          </aside>
+          </div>
         )}
-        {devicesVisible && <Devices onUnauthorized={setSession} />}
+        {page === 'devices' && <Devices onUnauthorized={setSession} />}
       </div>
-      <nav
-        aria-label="Main navigation"
-        className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-2 border-t bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
-      >
-        <a
-          href="#devices"
-          aria-current={page === 'devices' ? 'page' : undefined}
-          className={navigationItem}
-        >
-          <Network className="size-5" aria-hidden="true" />
-          Devices
-        </a>
-        <a
-          href="#settings"
-          aria-current={page !== 'devices' ? 'page' : undefined}
-          className={navigationItem}
-        >
-          <SettingsIcon className="size-5" aria-hidden="true" />
-          Settings
-        </a>
-      </nav>
     </main>
   )
 }
