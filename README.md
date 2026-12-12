@@ -10,9 +10,11 @@ Use the Node version in `.nvmrc` and run `pnpm --dir frontend install --frozen-l
 
 1. Connect the board to Wi-Fi and identify the interface with `ip -br addr`. This release requires an existing Netplan `wifis` definition for the connection. It uses the host Netplan system service and the config under `/etc/netplan`.
 2. Check Netplan D-Bus availability from the host with `sudo busctl call io.netplan.Netplan /io/netplan/Netplan io.netplan.Netplan Info`. Set `WIFI_INTERFACE` in `.env`. If the Netplan Wi-Fi definition has a different ID, set `NETPLAN_WIFI_ID` to the ID that manages the selected interface.
-3. Set `ADMIN_PASSWORD` and the home address in `.env` as described below. Run `just prod-build` and `just prod-run` from the checkout. Open the home IP on port 3000. For a published image, use `docker compose pull && docker compose up -d`. GHCR packages are private on first publish. Use a package read token or make the package public for an anonymous pull.
+3. Set `ADMIN_PASSWORD` and the home address in `.env` as described below. Run `just up` from the checkout to pull the image and start Conflipt. Open the home IP on port 3000. Run `just down` to stop the deployment.
 
 The release workflow uses the lowercase GitHub repository slug as the GHCR image path. The Compose image is `ghcr.io/kyxie/conflipt:latest`.
+
+To run a locally built production image, use `just prod-build && just up never`.
 
 The console container connects to the host system bus as root and receives `NET_RAW` for ARP discovery and `NET_ADMIN` to create an IPvlan interface for the isolated `job-network` container. Jobs require IPvlan support in the Armbian kernel. The console exposes privileged network controls over plain HTTP. Keep port 3000 on a trusted management network and keep credentials in `.env`.
 

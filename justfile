@@ -25,12 +25,12 @@ verify:
 prod-build:
     docker build -t ghcr.io/kyxie/conflipt:latest .
 
-# Start the image built locally with access to the host Netplan service.
-prod-run:
-    docker compose up -d --pull never
+# Start the standalone deployment and pull the image by default.
+up pull="always":
+    docker compose up -d --pull {{quote(pull)}}
 
-# Stop the production container.
-prod-stop:
+# Stop the standalone deployment.
+down:
     docker compose down
 
 # Publish a patch release to GitHub.
