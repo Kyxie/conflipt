@@ -117,7 +117,7 @@ func (n *ipvlanJobs) claim(ctx context.Context, address jobAddress) error {
 		return err
 	}
 	if state.Address != address.Address {
-		if err := n.probe(ctx, address.Address.Addr()); err != nil {
+		if err := n.validateTarget(address.Address.Addr()); err != nil {
 			return err
 		}
 	}
@@ -142,7 +142,7 @@ func (n *ipvlanJobs) release(ctx context.Context) error {
 	return err
 }
 
-func (n *ipvlanJobs) probe(ctx context.Context, address netip.Addr) error {
+func (n *ipvlanJobs) validateTarget(address netip.Addr) error {
 	addresses, err := interfaceAddresses(n.parent)
 	if err != nil {
 		return errors.New("Wi-Fi interface is unavailable")
@@ -156,15 +156,6 @@ func (n *ipvlanJobs) probe(ctx context.Context, address netip.Addr) error {
 	}
 	if !onSubnet {
 		return errors.New("target address is outside the current Wi-Fi subnet")
-	}
-	output, err := exec.CommandContext(ctx, "arp-scan",
-		"--interface="+n.parent, "--plain", "--quiet", "--arpspa=0.0.0.0",
-		"--retry=3", "--timeout=600", address.String()).Output()
-	if err != nil {
-		return errors.New("could not check the target address for conflicts")
-	}
-	if len(bytes.TrimSpace(output)) > 0 {
-		return errors.New("target address is already in use")
 	}
 	return nil
 }

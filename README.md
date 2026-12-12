@@ -28,7 +28,7 @@ Keep a local console available for the first real-device trial. Use a static add
 
 Jobs opens by default after sign-in. Enter a container IPv4 address and daily start and end times. A job from `04:00` to `07:00` gives the `job-network` container that address at 04:00 and releases it at 07:00. The management console stays on the host's Wi-Fi address. Use Settings for manual changes to the host's IPv4 configuration. A window with an earlier end time runs across midnight. Enabled jobs must use separate windows.
 
-The home IP defaults to `192.168.5.66/24` and the schedule uses `America/Toronto`. Set `JOBS_HOME_ADDRESS` to match the host address and subnet, and set `JOBS_TIMEZONE` for a different time zone. Enter an address available for your use on the Wi-Fi subnet. Jobs probe for address conflicts before assigning an IP. A static IPvlan address carries no DHCP lease, so the DHCP server can still allocate that address if it is in its pool.
+The home IP defaults to `192.168.5.66/24` and the schedule uses `America/Toronto`. Set `JOBS_HOME_ADDRESS` to match the host address and subnet, and set `JOBS_TIMEZONE` for a different time zone. Jobs assign the configured static address without ARP probing. Choose an address outside the DHCP pool that is dedicated to the job. Devices using the same IPv4 address can lose connectivity.
 
 Schedules are stored in a Docker volume. The app checks the current window on startup. Pausing or deleting a running job releases its address immediately. The Linux kernel expires the address at the end of the job window even if the scheduler has stopped.
 
