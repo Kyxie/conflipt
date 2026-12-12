@@ -6,11 +6,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"log"
 	"net/http"
 	"net/netip"
 	"os"
-	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -107,33 +105,10 @@ func openJobs(stop context.Context, network jobNetwork, path string, home netip.
 }
 
 func (m *jobManager) save(state jobState) error {
-	dir, err := os.Open(filepath.Dir(m.path))
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	file, err := os.CreateTemp(dir.Name(), ".jobs-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(file.Name())
-	err = json.NewEncoder(file).Encode(state)
-	if err == nil {
-		err = file.Sync()
-	}
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	if err := os.Rename(file.Name(), m.path); err != nil {
+	if err := writeStateFile(m.path, state); err != nil {
 		return err
 	}
 	m.state = state
-	if err := dir.Sync(); err != nil {
-		log.Print("could not sync jobs directory")
-	}
 	return nil
 }
 

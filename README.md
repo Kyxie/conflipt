@@ -20,6 +20,8 @@ The console container connects to the host system bus as root and receives `NET_
 
 Device discovery uses `arp-scan` on the connected IPv4 subnets of `WIFI_INTERFACE`, up to 4096 addresses in total. The list shows responding devices by IP and MAC, with the manufacturer when its prefix is known. Wi-Fi client isolation and devices outside the local broadcast domain affect visibility.
 
+Use the pencil button in Devices to name, rename, or remove an alias. The app stores aliases by MAC address in the same Docker volume as schedules. A new scan shows each responding device's current IPv4 address beside its alias. A device that changes its Wi-Fi MAC address appears under the new MAC.
+
 Keep a local console available for the first real-device trial. Use a static address outside the DHCP pool or reserve it in the router to avoid collisions. Settings operates on the selected Netplan Wi-Fi definition and its IPv4 addresses, default gateway, and DNS servers. The existing access point configuration, IPv6 settings, and non-default routes are preserved.
 
 ## Schedule a container IP address
@@ -43,7 +45,8 @@ The console signs in with `POST /api/login` and receives an HttpOnly session coo
 | `POST /api/jobs` | Create a daily schedule and return the updated list with status 201. |
 | `PUT /api/jobs/{id}` | Replace a schedule and return the updated list. |
 | `DELETE /api/jobs/{id}` | Delete a schedule and return the updated list. |
-| `POST /api/devices/scan` | Run local device discovery and return devices, subnets, and scan time. |
+| `POST /api/devices/scan` | Run local device discovery and return devices with their saved aliases, subnets, and scan time. |
+| `PUT /api/devices/{mac}/alias` | Set the alias for a MAC address with `{"alias":"Office printer"}` or remove it with `{"alias":""}`. Returns the saved alias. |
 | `GET /api/network` | Report the Wi-Fi interface, current IPv4 addresses, and latest host change. |
 | `POST /api/changes` | Accept a JSON request for an IPv4 trial and return its ID with status 202. |
 | `POST /api/changes/{id}/confirm` | Accept confirmation of an active trial. |

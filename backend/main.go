@@ -70,12 +70,15 @@ func main() {
 	if err != nil {
 		log.Fatal("could not load jobs: ", err)
 	}
+	discovery := &deviceDiscovery{interfaceName: interfaceName, network: driver, mock: backend == "mock"}
+	if err := discovery.aliases.load(envOr("DEVICE_ALIASES_FILE", "/var/lib/conflipt/device-aliases.json")); err != nil {
+		log.Fatal("could not load device aliases: ", err)
+	}
 	jobsDone := make(chan struct{})
 	go func() {
 		defer close(jobsDone)
 		jobs.run()
 	}()
-	discovery := &deviceDiscovery{interfaceName: interfaceName, network: driver, mock: backend == "mock"}
 	server := &http.Server{
 		Addr:              ":3000",
 		Handler:           api(manager, interfaceName, newAdminAuth(password, token), discovery, jobs),
@@ -123,6 +126,7 @@ func api(manager *changeManager, interfaceName string, auth *adminAuth, discover
 			writeJSON(w, http.StatusOK, result)
 		}
 	}))
+	mux.HandleFunc("PUT /api/devices/{mac}/alias", auth.protect(discovery.updateAlias))
 	mux.HandleFunc("GET /api/network", auth.protect(func(w http.ResponseWriter, _ *http.Request) {
 		addresses, err := manager.driver.addresses()
 		if err != nil {

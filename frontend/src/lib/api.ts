@@ -2,6 +2,7 @@ export type Device = {
   ip: string
   mac?: string
   vendor?: string
+  alias?: string
   local?: boolean
 }
 

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -52,6 +53,71 @@ func TestPasswordSessionAndDeviceDiscovery(t *testing.T) {
 	}
 	request(http.MethodPost, "/api/logout", "", cookie, "", http.StatusNoContent)
 	request(http.MethodGet, "/api/session", "", cookie, "", http.StatusUnauthorized)
+}
+
+func TestDeviceAliasFollowsMACAcrossIPChangeAndRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "device-aliases.json")
+	const token = "test-token"
+	newHandler := func(address string) http.Handler {
+		driver := &mockNetwork{active: netip.MustParsePrefix(address)}
+		discovery := &deviceDiscovery{network: driver, mock: true}
+		if err := discovery.aliases.load(path); err != nil {
+			t.Fatal(err)
+		}
+		return api(&changeManager{driver: driver}, "wlan0", newAdminAuth("123456", token), discovery, &jobManager{})
+	}
+	handler := newHandler("192.0.2.10/24")
+	request := func(method, path, body, bearer string, expected int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != expected {
+			t.Fatalf("%s %s returned %d, want %d", method, path, w.Code, expected)
+		}
+		return w
+	}
+	checkScan := func(ip, alias string) {
+		t.Helper()
+		response := request(http.MethodPost, "/api/devices/scan", "", token, http.StatusOK)
+		var result discoveryResult
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		foundLocal := false
+		for _, device := range result.Devices {
+			if device.Local {
+				foundLocal = true
+				if device.IP.String() != ip || device.Alias != alias {
+					t.Fatalf("local device = %+v, want IP %s and alias %q", device, ip, alias)
+				}
+				continue
+			}
+			if device.Alias != "" {
+				t.Fatalf("alias assigned to another MAC: %+v", device)
+			}
+		}
+		if len(result.Devices) != 3 || !foundLocal {
+			t.Fatalf("unexpected scan results: %+v", result.Devices)
+		}
+	}
+
+	aliasPath := "/api/devices/02:00:00:00:00:10/alias"
+	request(http.MethodPut, aliasPath, `{"alias":"Office"}`, "", http.StatusUnauthorized)
+	request(http.MethodPut, "/api/devices/192.0.2.10/alias", `{"alias":"Office"}`, token, http.StatusBadRequest)
+	request(http.MethodPut, "/api/devices/02-00-00-00-00-10/alias", `{"alias":"  办公室  "}`, token, http.StatusOK)
+	checkScan("192.0.2.10", "办公室")
+	handler = newHandler("192.0.2.1/24")
+	checkScan("192.0.2.1", "办公室")
+	request(http.MethodPut, aliasPath, `{}`, token, http.StatusBadRequest)
+	checkScan("192.0.2.1", "办公室")
+	request(http.MethodPut, aliasPath, `{"alias":"Office"}`, token, http.StatusOK)
+	checkScan("192.0.2.1", "Office")
+	request(http.MethodPut, aliasPath, `{"alias":""}`, token, http.StatusOK)
+	handler = newHandler("192.0.2.1/24")
+	checkScan("192.0.2.1", "")
 }
 
 func TestARPResultsUseOnlyConnectedSubnets(t *testing.T) {

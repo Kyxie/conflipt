@@ -22,6 +22,7 @@ type lanDevice struct {
 	IP     netip.Addr `json:"ip"`
 	MAC    string     `json:"mac,omitempty"`
 	Vendor string     `json:"vendor,omitempty"`
+	Alias  string     `json:"alias,omitempty"`
 	Local  bool       `json:"local,omitempty"`
 }
 
@@ -35,6 +36,7 @@ type deviceDiscovery struct {
 	interfaceName string
 	network       networkDriver
 	mock          bool
+	aliases       deviceAliases
 	mu            sync.Mutex
 }
 
@@ -103,6 +105,7 @@ func (d *deviceDiscovery) scan(ctx context.Context) (discoveryResult, error) {
 	devices = slices.CompactFunc(devices, func(a, b lanDevice) bool {
 		return a.IP == b.IP && a.MAC == b.MAC
 	})
+	d.aliases.apply(devices)
 	return discoveryResult{Devices: devices, Subnets: subnets, ScannedAt: time.Now()}, nil
 }
 
