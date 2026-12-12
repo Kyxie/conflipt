@@ -109,6 +109,35 @@ func (d *deviceDiscovery) scan(ctx context.Context) (discoveryResult, error) {
 	return discoveryResult{Devices: devices, Subnets: subnets, ScannedAt: time.Now()}, nil
 }
 
+func (d *deviceDiscovery) addressForMAC(ctx context.Context, mac string) (netip.Addr, error) {
+	result, err := d.scan(ctx)
+	if err != nil {
+		return netip.Addr{}, err
+	}
+	var address netip.Addr
+	for _, device := range result.Devices {
+		if device.MAC != mac {
+			continue
+		}
+		if device.Local {
+			return netip.Addr{}, errors.New("the target MAC belongs to the host")
+		}
+		if address.IsValid() && address != device.IP {
+			return netip.Addr{}, errors.New("the target MAC has multiple IPv4 addresses")
+		}
+		address = device.IP
+	}
+	if !address.IsValid() {
+		return netip.Addr{}, errors.New("the target MAC did not respond to the Wi-Fi scan")
+	}
+	if slices.ContainsFunc(result.Devices, func(device lanDevice) bool {
+		return device.Local && device.IP == address
+	}) {
+		return netip.Addr{}, errors.New("target address is already assigned to the host")
+	}
+	return address, nil
+}
+
 func discoverySubnets(addresses []netip.Prefix) ([]netip.Prefix, error) {
 	var subnets []netip.Prefix
 	var total uint64

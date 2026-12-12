@@ -26,11 +26,14 @@ Keep a local console available for the first real-device trial. Use a static add
 
 ## Schedule a container IP address
 
-Jobs opens by default after sign-in. Enter a container IPv4 address and daily start and end times. A job from `04:00` to `07:00` gives the `job-network` container that address at 04:00 and releases it at 07:00. The management console stays on the host's Wi-Fi address. Use Settings for manual changes to the host's IPv4 configuration. A window with an earlier end time runs across midnight. Enabled jobs must use separate windows.
+Jobs opens by default after sign-in. Choose an address mode and enter daily start and end times. A job from `04:00` to `07:00` manages the `job-network` container's IPv4 address during that window and releases it at 07:00. The management console stays on the host's Wi-Fi address. Use Settings for manual changes to the host's IPv4 configuration. A window with an earlier end time runs across midnight. Enabled jobs must use separate windows.
 
-The home IP defaults to `192.168.5.66/24` and the schedule uses `America/Toronto`. Set `JOBS_HOME_ADDRESS` to match the host address and subnet, and set `JOBS_TIMEZONE` for a different time zone. Jobs assign the configured static address without ARP probing. Choose an address outside the DHCP pool that is dedicated to the job. Devices using the same IPv4 address can lose connectivity.
+- **Fixed IPv4** assigns the entered IPv4 address for the entire window. Choose an address dedicated to the job and outside the DHCP pool. Fixed jobs assign the address without ARP probing.
+- **Follow device MAC** looks up the entered MAC address on the local Wi-Fi network at the start of the window, then repeats the lookup 15 seconds after each completed scan. When the device's IPv4 address changes, the job switches to the newly discovered address. If a scan cannot find a single usable target address, the job releases its address and retries. Sharing an IPv4 address on the same network can disconnect either the device or the container. [RFC 5227](https://www.rfc-editor.org/rfc/rfc5227.html)
 
-Schedules are stored in a Docker volume. The app checks the current window on startup. Pausing or deleting a running job releases its address immediately. The Linux kernel expires the address at the end of the job window even if the scheduler has stopped.
+The home IP defaults to `192.168.5.66/24` and the schedule uses `America/Toronto`. Set `JOBS_HOME_ADDRESS` to match the host address and subnet, and set `JOBS_TIMEZONE` for a different time zone. Both modes require a usable address in the home subnet that differs from the host address.
+
+Schedules are stored in a Docker volume. The app checks the current window on startup. Pausing or deleting a running job releases its address immediately. The Linux kernel expires the address at the end of the job window even if the scheduler has stopped. A followed address also expires after 45 seconds without a successful lookup.
 
 ## API
 
@@ -52,7 +55,7 @@ The console signs in with `POST /api/login` and receives an HttpOnly session coo
 | `POST /api/changes/{id}/confirm` | Accept confirmation of an active trial. |
 | `DELETE /api/changes/{id}` | Request rollback of an active trial. |
 
-A job request uses `{"address":"192.168.5.80","start":"04:00","end":"07:00","enabled":true}`.
+A fixed job request uses `{"mode":"fixed","address":"192.168.5.80","start":"04:00","end":"07:00","enabled":true}`. Existing schedules and requests that omit `mode` use fixed mode. A MAC-follow job uses `{"mode":"follow","mac":"02:00:00:00:00:02","start":"04:00","end":"07:00","enabled":true}`. During a running job, `run.applied` reports the assigned IPv4 prefix and `run.jobId` identifies the job using it.
 
 A static request may include an IPv4 gateway and up to four IPv4 DNS servers.
 

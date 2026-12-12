@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -23,7 +24,20 @@ func TestDailyJobsClaimAndReleaseContainerIP(t *testing.T) {
 		stop, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		changes := &changeManager{driver: host, window: time.Second, stop: stop}
-		jobs, err := openJobs(stop, container, path, home, time.UTC)
+		deviceIP := netip.MustParseAddr("192.168.5.2")
+		var lookupErr error
+		var blockLookup, lookupCancelled bool
+		lookup := func(ctx context.Context, mac string) (netip.Addr, error) {
+			if mac != "02:00:00:00:ab:cd" {
+				t.Errorf("lookup MAC = %q, want normalized device MAC", mac)
+			}
+			if blockLookup {
+				<-ctx.Done()
+				lookupCancelled = true
+			}
+			return deviceIP, lookupErr
+		}
+		jobs, err := openJobs(stop, container, lookup, path, home, time.UTC)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -105,6 +119,63 @@ func TestDailyJobsClaimAndReleaseContainerIP(t *testing.T) {
 		request(http.MethodDelete, jobPath, "", true, http.StatusOK)
 		synctest.Wait()
 		checkAddresses(netip.Prefix{})
+
+		const follow = `{"mode":"follow","mac":"02-00-00-00-AB-CD","start":"07:00","end":"07:02","enabled":true}`
+		request(http.MethodPost, "/api/jobs", strings.Replace(follow, "02-00-00-00-AB-CD", "bad-mac", 1), true, http.StatusBadRequest)
+		request(http.MethodPost, "/api/jobs", strings.Replace(follow, `"mode":"follow"`, `"mode":"follow","address":"192.168.5.80"`, 1), true, http.StatusBadRequest)
+		created = request(http.MethodPost, "/api/jobs", follow, true, http.StatusCreated)
+		if created.Jobs[0].MAC != "02:00:00:00:ab:cd" || created.Jobs[0].Address.IsValid() {
+			t.Fatalf("unexpected follow job: %+v", created.Jobs[0])
+		}
+		synctest.Wait()
+		checkAddresses(netip.PrefixFrom(deviceIP, home.Bits()))
+		active = request(http.MethodGet, "/api/jobs", "", true, http.StatusOK)
+		if active.Run.JobID != created.Jobs[0].ID || active.Run.Applied.Addr() != deviceIP {
+			t.Fatalf("job did not report the followed address: %+v", active)
+		}
+		deviceIP = netip.MustParseAddr("192.168.5.3")
+		time.Sleep(jobScanInterval)
+		synctest.Wait()
+		checkAddresses(netip.PrefixFrom(deviceIP, home.Bits()))
+
+		lookupErr = errScanBusy
+		time.Sleep(jobScanInterval)
+		synctest.Wait()
+		checkAddresses(netip.PrefixFrom(deviceIP, home.Bits()))
+		lookupErr = errors.New("target is offline")
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		checkAddresses(netip.Prefix{})
+		active = request(http.MethodGet, "/api/jobs", "", true, http.StatusOK)
+		if active.Error != lookupErr.Error() {
+			t.Fatalf("lookup error = %q, want %q", active.Error, lookupErr)
+		}
+		lookupErr = nil
+		time.Sleep(jobScanInterval)
+		synctest.Wait()
+		checkAddresses(netip.PrefixFrom(deviceIP, home.Bits()))
+
+		blockLookup = true
+		time.Sleep(jobScanInterval)
+		synctest.Wait()
+		jobPath = "/api/jobs/" + created.Jobs[0].ID
+		request(http.MethodPut, jobPath, strings.Replace(follow, "true", "false", 1), true, http.StatusOK)
+		synctest.Wait()
+		checkAddresses(netip.Prefix{})
+		if !lookupCancelled {
+			t.Fatal("pausing the job did not cancel the lookup")
+		}
+
+		blockLookup = false
+		request(http.MethodPut, jobPath, follow, true, http.StatusOK)
+		synctest.Wait()
+		checkAddresses(netip.PrefixFrom(deviceIP, home.Bits()))
+		at(7, 2)
+		checkAddresses(netip.Prefix{})
+		active = request(http.MethodGet, "/api/jobs", "", true, http.StatusOK)
+		if active.ActiveJobID != "" || active.Run.Applied.IsValid() {
+			t.Fatalf("follow job remained active after its window: %+v", active)
+		}
 	})
 }
 
@@ -116,7 +187,7 @@ func TestContainerIPExpiresWithSchedulerStopped(t *testing.T) {
 		container := &mockJobNetwork{}
 		stop, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		jobs, err := openJobs(stop, container, path, home, time.UTC)
+		jobs, err := openJobs(stop, container, nil, path, home, time.UTC)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -140,12 +211,12 @@ func TestContainerIPExpiresWithSchedulerStopped(t *testing.T) {
 			t.Fatalf("address still held with scheduler stopped: %+v", address)
 		}
 
-		reopened, err := openJobs(t.Context(), container, path, home, time.UTC)
+		reopened, err := openJobs(t.Context(), container, nil, path, home, time.UTC)
 		if err != nil {
 			t.Fatal(err)
 		}
-		actual, err := reopened.reconcile()
-		if len(reopened.state.Jobs) != 1 || err != nil || actual.IsValid() {
+		actual, err := reopened.reconcile(&jobFollow{})
+		if len(reopened.state.Jobs) != 1 || err != nil || actual.Applied.IsValid() {
 			t.Fatalf("status after restart: address = %s, state = %+v, error = %v", actual, reopened.state, err)
 		}
 	})

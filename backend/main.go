@@ -66,13 +66,13 @@ func main() {
 	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	manager := &changeManager{driver: driver, window: 90 * time.Second, stop: stop}
-	jobs, err := openJobs(stop, jobDriver, envOr("JOBS_FILE", "/var/lib/conflipt/jobs.json"), home, location)
-	if err != nil {
-		log.Fatal("could not load jobs: ", err)
-	}
 	discovery := &deviceDiscovery{interfaceName: interfaceName, network: driver, mock: backend == "mock"}
 	if err := discovery.aliases.load(envOr("DEVICE_ALIASES_FILE", "/var/lib/conflipt/device-aliases.json")); err != nil {
 		log.Fatal("could not load device aliases: ", err)
+	}
+	jobs, err := openJobs(stop, jobDriver, discovery.addressForMAC, envOr("JOBS_FILE", "/var/lib/conflipt/jobs.json"), home, location)
+	if err != nil {
+		log.Fatal("could not load jobs: ", err)
 	}
 	jobsDone := make(chan struct{})
 	go func() {

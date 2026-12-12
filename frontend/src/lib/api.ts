@@ -42,11 +42,10 @@ export type Network = {
 }
 
 export type JobInput = {
-  address: string
   start: string
   end: string
   enabled: boolean
-}
+} & ({ mode?: 'fixed'; address: string } | { mode: 'follow'; mac: string })
 
 export type Job = JobInput & { id: string }
 
@@ -55,7 +54,7 @@ export type JobsStatus = {
   home: string
   timezone: string
   activeJobId?: string
-  run?: { applied: string }
+  run?: { applied: string; jobId?: string }
   error?: string
 }
 
