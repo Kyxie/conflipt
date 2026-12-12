@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+backend/conflipt
+backend/web/*
+!backend/web/.keep
+node_modules/
+dist/

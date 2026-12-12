@@ -1,0 +1,36 @@
+name: conflipt-dev
+
+services:
+  backend:
+    image: golang:1.25.5-alpine3.23
+    working_dir: /src
+    command:
+      - sh
+      - -ec
+      - |
+        go build -o /tmp/conflipt .
+        exec /tmp/conflipt
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      NETWORK_BACKEND: mock
+    ports:
+      - "127.0.0.1:${DEV_PORT:-3001}:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/healthz"]
+      interval: 2s
+      timeout: 2s
+      start_period: 60s
+      retries: 3
+    volumes:
+      - ./backend:/src:ro
+      - go_modules:/go/pkg/mod
+      - go_build:/root/.cache/go-build
+    develop:
+      watch:
+        - action: restart
+          path: ./backend
+
+volumes:
+  go_modules:
+  go_build:

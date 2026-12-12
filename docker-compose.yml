@@ -1,0 +1,29 @@
+name: conflipt
+
+services:
+  app:
+    image: ghcr.io/kyxie/conflipt:latest
+    network_mode: host
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      WIFI_INTERFACE: ${WIFI_INTERFACE:-wlan0}
+      NETPLAN_WIFI_ID: ${NETPLAN_WIFI_ID:-}
+      DBUS_SYSTEM_BUS_ADDRESS: unix:path=/run/dbus/system_bus_socket
+    volumes:
+      - type: bind
+        source: ${SYSTEM_BUS_SOCKET:-/run/dbus/system_bus_socket}
+        target: /run/dbus/system_bus_socket
+        read_only: true
+        bind:
+          create_host_path: false
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_RAW
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    restart: unless-stopped
+    mem_limit: 96m
+    stop_grace_period: 3m
