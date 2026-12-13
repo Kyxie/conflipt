@@ -266,7 +266,7 @@ function Unlock({ onUnlock }: { onUnlock: () => void }) {
             <LockKeyhole className="size-5" aria-hidden="true" />
           </div>
           <CardTitle>
-            <h1 className="text-xl">Unlock Conflipt</h1>
+            <h1 className="text-xl">Unlock dashboard</h1>
           </CardTitle>
         </CardHeader>
         <CardContent>
