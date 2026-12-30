@@ -6,3 +6,4 @@ backend/web/*
 !backend/web/.keep
 node_modules/
 dist/
+/docs/

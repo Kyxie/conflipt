@@ -10,3 +10,4 @@
 **/conflipt
 backend/web/*
 !backend/web/.keep
+docs
